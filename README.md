@@ -1,8 +1,14 @@
 # Forktrace
 
-Forktrace is a local durable workflow runner and a timeline for one image job. The API process and the worker process are separate. SQLite is the state machine. The filesystem holds the artifacts.
+[Open the live demo](https://rudhmilaa-forktrace.onrender.com/)
 
-## Run the demo
+Choose **Start demo job** to launch a real worker. After it exits, choose **Restart worker** to watch a new process verify and adopt the thumbnail. The retry comparison is a simulation. Hosted jobs expire after 30 minutes.
+
+The server may take a moment to wake up. The [original GitHub Pages link](https://rudhmilaa.github.io/forktrace/) redirects here.
+
+Forktrace runs an image job and shows its progress on a timeline. The API process and the worker process are separate. SQLite is the state machine. The filesystem holds the artifacts.
+
+## Run locally
 
 From the repository root, with Go and Node installed:
 
@@ -26,12 +32,6 @@ The state machine and the limits of the guarantee are in [docs/guarantees.md](do
 ```bash
 go test ./...
 ```
-
-## Browser walkthrough
-
-[Open the interactive demo](https://rudhmilaa.github.io/forktrace/). Each deployment starts a temporary local API, captures the crash and recovery of a real job, verifies thumbnail adoption and exports its timeline and artifacts. The public page replays those two states. It runs the Go retry simulator in WebAssembly for the selected step and seed. No visitor can start a process on the host.
-
-To build the walkthrough locally, run `bash scripts/build-demo.sh` with Go and Python 3, then `cd web && npm ci && npm run build -- --mode pages --base /forktrace/`.
 
 ## Hosted worker demo
 

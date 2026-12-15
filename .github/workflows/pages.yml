@@ -1,4 +1,4 @@
-name: Publish GitHub Pages
+name: Publish live demo redirect
 on:
   push:
     branches: [main]
@@ -13,17 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: bash scripts/build-demo.sh
-      - run: cd web && npm ci && npm run build -- --mode pages --base /forktrace/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web/dist
+          path: pages
   deploy:
     needs: build
     runs-on: ubuntu-latest
