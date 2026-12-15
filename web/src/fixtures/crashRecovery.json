@@ -1,0 +1,196 @@
+{
+  "job": {
+    "id": "job_fixture_crash",
+    "status": "completed",
+    "workflow": "image_v1",
+    "input_key": "demo/sample.png",
+    "crash_after": "thumbnail_published",
+    "created_at": "2026-12-15T18:00:00.000Z",
+    "updated_at": "2026-12-15T18:00:04.800Z"
+  },
+  "steps": [
+    {
+      "name": "normalize",
+      "status": "succeeded",
+      "attempt_number": 1,
+      "attempt_id": "att_norm_1",
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/normalize.png",
+      "result_hash": "fixture_normalize",
+      "adopted": false,
+      "verified": true
+    },
+    {
+      "name": "thumbnail",
+      "status": "succeeded",
+      "attempt_number": 2,
+      "attempt_id": "att_thumb_2",
+      "worker_id": "worker-b",
+      "fencing_token": 2,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/thumbnail.png",
+      "result_hash": "fixture_thumbnail",
+      "adopted": true,
+      "verified": true
+    },
+    {
+      "name": "manifest",
+      "status": "succeeded",
+      "attempt_number": 1,
+      "attempt_id": "att_man_1",
+      "worker_id": "worker-b",
+      "fencing_token": 1,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/manifest.json",
+      "result_hash": "fixture_manifest",
+      "adopted": false,
+      "verified": true
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "job_id": "job_fixture_crash",
+      "type": "job_created",
+      "source": "api",
+      "payload": {
+        "workflow": "image_v1",
+        "input_key": "demo/sample.png",
+        "crash_after": "thumbnail_published"
+      },
+      "created_at": "2026-12-15T18:00:00.000Z"
+    },
+    {
+      "seq": 2,
+      "job_id": "job_fixture_crash",
+      "type": "step_leased",
+      "step": "normalize",
+      "attempt_id": "att_norm_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "lease_expires_at": "2026-12-15T18:00:04.100Z",
+      "source": "worker",
+      "payload": {"previous_lease_expired": false, "ttl_ms": 4000},
+      "created_at": "2026-12-15T18:00:00.100Z"
+    },
+    {
+      "seq": 3,
+      "job_id": "job_fixture_crash",
+      "type": "step_completed",
+      "step": "normalize",
+      "attempt_id": "att_norm_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/normalize.png",
+      "result_hash": "fixture_normalize",
+      "source": "worker",
+      "payload": {"adopted": false},
+      "created_at": "2026-12-15T18:00:00.200Z"
+    },
+    {
+      "seq": 4,
+      "job_id": "job_fixture_crash",
+      "type": "step_leased",
+      "step": "thumbnail",
+      "attempt_id": "att_thumb_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "lease_expires_at": "2026-12-15T18:00:04.250Z",
+      "source": "worker",
+      "payload": {"previous_lease_expired": false, "ttl_ms": 4000},
+      "created_at": "2026-12-15T18:00:00.250Z"
+    },
+    {
+      "seq": 5,
+      "job_id": "job_fixture_crash",
+      "type": "worker_exited",
+      "step": "thumbnail",
+      "attempt_id": "att_thumb_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/thumbnail.png",
+      "result_hash": "fixture_thumbnail",
+      "source": "controller",
+      "payload": {
+        "exit_code": 75,
+        "artifact_present": true,
+        "observed_hash": "fixture_thumbnail"
+      },
+      "created_at": "2026-12-15T18:00:00.300Z"
+    },
+    {
+      "seq": 6,
+      "job_id": "job_fixture_crash",
+      "type": "step_leased",
+      "step": "thumbnail",
+      "attempt_id": "att_thumb_2",
+      "attempt_number": 2,
+      "worker_id": "worker-b",
+      "fencing_token": 2,
+      "lease_expires_at": "2026-12-15T18:00:08.500Z",
+      "source": "worker",
+      "payload": {
+        "supersedes_attempt_id": "att_thumb_1",
+        "previous_lease_expired": true,
+        "ttl_ms": 4000
+      },
+      "created_at": "2026-12-15T18:00:04.500Z"
+    },
+    {
+      "seq": 7,
+      "job_id": "job_fixture_crash",
+      "type": "step_completed",
+      "step": "thumbnail",
+      "attempt_id": "att_thumb_2",
+      "attempt_number": 2,
+      "worker_id": "worker-b",
+      "fencing_token": 2,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/thumbnail.png",
+      "result_hash": "fixture_thumbnail",
+      "source": "worker",
+      "payload": {"adopted": true},
+      "created_at": "2026-12-15T18:00:04.600Z"
+    },
+    {
+      "seq": 8,
+      "job_id": "job_fixture_crash",
+      "type": "step_leased",
+      "step": "manifest",
+      "attempt_id": "att_man_1",
+      "attempt_number": 1,
+      "worker_id": "worker-b",
+      "fencing_token": 1,
+      "lease_expires_at": "2026-12-15T18:00:08.700Z",
+      "source": "worker",
+      "payload": {"previous_lease_expired": false, "ttl_ms": 4000},
+      "created_at": "2026-12-15T18:00:04.700Z"
+    },
+    {
+      "seq": 9,
+      "job_id": "job_fixture_crash",
+      "type": "step_completed",
+      "step": "manifest",
+      "attempt_id": "att_man_1",
+      "attempt_number": 1,
+      "worker_id": "worker-b",
+      "fencing_token": 1,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/manifest.json",
+      "result_hash": "fixture_manifest",
+      "source": "worker",
+      "payload": {"adopted": false},
+      "created_at": "2026-12-15T18:00:04.800Z"
+    },
+    {
+      "seq": 10,
+      "job_id": "job_fixture_crash",
+      "type": "job_completed",
+      "source": "worker",
+      "payload": {},
+      "created_at": "2026-12-15T18:00:04.800Z"
+    }
+  ],
+  "live": {"outstanding_lease": null}
+}

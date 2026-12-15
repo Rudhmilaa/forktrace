@@ -1,0 +1,8 @@
+.DS_Store
+.forktrace/
+bin/
+web/node_modules/
+web/dist/
+*.db
+*.db-wal
+*.db-shm

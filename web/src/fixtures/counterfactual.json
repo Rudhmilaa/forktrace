@@ -1,0 +1,249 @@
+{
+  "fork_id": "fork_fixture_seed42",
+  "job_id": "job_fixture_crash",
+  "simulated": true,
+  "after_seq": 4,
+  "seed": 42,
+  "step": "thumbnail",
+  "prefix": [
+    {
+      "seq": 1,
+      "job_id": "job_fixture_crash",
+      "type": "job_created",
+      "source": "api",
+      "payload": {
+        "workflow": "image_v1",
+        "input_key": "demo/sample.png",
+        "crash_after": "thumbnail_published"
+      },
+      "created_at": "2026-12-15T18:00:00.000Z"
+    },
+    {
+      "seq": 2,
+      "job_id": "job_fixture_crash",
+      "type": "step_leased",
+      "step": "normalize",
+      "attempt_id": "att_norm_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "lease_expires_at": "2026-12-15T18:00:04.100Z",
+      "source": "worker",
+      "payload": {
+        "previous_lease_expired": false,
+        "ttl_ms": 4000
+      },
+      "created_at": "2026-12-15T18:00:00.100Z"
+    },
+    {
+      "seq": 3,
+      "job_id": "job_fixture_crash",
+      "type": "step_completed",
+      "step": "normalize",
+      "attempt_id": "att_norm_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "artifact_key": "jobs/job_fixture_crash/artifacts/normalize.png",
+      "result_hash": "fixture_normalize",
+      "source": "worker",
+      "payload": {
+        "adopted": false
+      },
+      "created_at": "2026-12-15T18:00:00.200Z"
+    },
+    {
+      "seq": 4,
+      "job_id": "job_fixture_crash",
+      "type": "step_leased",
+      "step": "thumbnail",
+      "attempt_id": "att_thumb_1",
+      "attempt_number": 1,
+      "worker_id": "worker-a",
+      "fencing_token": 1,
+      "lease_expires_at": "2026-12-15T18:00:04.250Z",
+      "source": "worker",
+      "payload": {
+        "previous_lease_expired": false,
+        "ttl_ms": 4000
+      },
+      "created_at": "2026-12-15T18:00:00.250Z"
+    }
+  ],
+  "fixed": {
+    "policy": "fixed",
+    "elapsed_ms": 2000,
+    "attempts": 3,
+    "succeeded": true,
+    "schedule": [
+      {
+        "number": 1,
+        "start_ms": 0,
+        "outcome": "fail",
+        "backoff_ms": 1000
+      },
+      {
+        "number": 2,
+        "start_ms": 1000,
+        "outcome": "fail",
+        "backoff_ms": 1000
+      },
+      {
+        "number": 3,
+        "start_ms": 2000,
+        "outcome": "success",
+        "backoff_ms": 0
+      }
+    ],
+    "events": [
+      {
+        "seq": 1,
+        "type": "sim_attempt_started",
+        "step": "thumbnail",
+        "attempt_number": 1,
+        "start_ms": 0,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 2,
+        "type": "sim_attempt_failed",
+        "step": "thumbnail",
+        "attempt_number": 1,
+        "start_ms": 0,
+        "backoff_ms": 1000,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 3,
+        "type": "sim_attempt_started",
+        "step": "thumbnail",
+        "attempt_number": 2,
+        "start_ms": 1000,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 4,
+        "type": "sim_attempt_failed",
+        "step": "thumbnail",
+        "attempt_number": 2,
+        "start_ms": 1000,
+        "backoff_ms": 1000,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 5,
+        "type": "sim_attempt_started",
+        "step": "thumbnail",
+        "attempt_number": 3,
+        "start_ms": 2000,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 6,
+        "type": "sim_attempt_succeeded",
+        "step": "thumbnail",
+        "attempt_number": 3,
+        "start_ms": 2000,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      }
+    ]
+  },
+  "exponential": {
+    "policy": "exponential",
+    "elapsed_ms": 3000,
+    "attempts": 3,
+    "succeeded": true,
+    "schedule": [
+      {
+        "number": 1,
+        "start_ms": 0,
+        "outcome": "fail",
+        "backoff_ms": 1000
+      },
+      {
+        "number": 2,
+        "start_ms": 1000,
+        "outcome": "fail",
+        "backoff_ms": 2000
+      },
+      {
+        "number": 3,
+        "start_ms": 3000,
+        "outcome": "success",
+        "backoff_ms": 0
+      }
+    ],
+    "events": [
+      {
+        "seq": 1,
+        "type": "sim_attempt_started",
+        "step": "thumbnail",
+        "attempt_number": 1,
+        "start_ms": 0,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 2,
+        "type": "sim_attempt_failed",
+        "step": "thumbnail",
+        "attempt_number": 1,
+        "start_ms": 0,
+        "backoff_ms": 1000,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 3,
+        "type": "sim_attempt_started",
+        "step": "thumbnail",
+        "attempt_number": 2,
+        "start_ms": 1000,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 4,
+        "type": "sim_attempt_failed",
+        "step": "thumbnail",
+        "attempt_number": 2,
+        "start_ms": 1000,
+        "backoff_ms": 2000,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 5,
+        "type": "sim_attempt_started",
+        "step": "thumbnail",
+        "attempt_number": 3,
+        "start_ms": 3000,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      },
+      {
+        "seq": 6,
+        "type": "sim_attempt_succeeded",
+        "step": "thumbnail",
+        "attempt_number": 3,
+        "start_ms": 3000,
+        "backoff_ms": 0,
+        "source": "simulator",
+        "simulated": true
+      }
+    ]
+  }
+}
