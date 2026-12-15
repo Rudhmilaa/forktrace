@@ -13,18 +13,32 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	_ "embed"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
+	_ "modernc.org/sqlite"
+
 	"forktrace/internal/event"
+	"forktrace/internal/workflow"
 )
+
+//go:embed schema.sql
+var schemaSQL string
 
 var (
 	ErrNotImplemented = errors.New("not implemented")
 	ErrNotFound       = errors.New("not found")
 )
 
-type Store struct{}
+type Store struct {
+	db *sql.DB
+}
 
 type Job struct {
 	ID         string
@@ -135,78 +149,218 @@ type ForkRecord struct {
 	Runs      []ForkRunRecord
 }
 
+const (
+	outcomeLeased     = "leased"
+	outcomeSuperseded = "superseded"
+	outcomeSucceeded  = "succeeded"
+	outcomeFailed     = "failed"
+
+	jobColumns = `id, status, workflow, input_key, crash_after, created_at, updated_at`
+)
+
+type pragmaQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 func Open(path string) (*Store, error) {
-	return nil, ErrNotImplemented
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, fmt.Errorf("create database directory: %w", err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	ctx := context.Background()
+	if err := setPragmas(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := verifyPragmas(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := applySchema(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
 }
 
-func (s *Store) Close() error { return nil }
-
-// CreateJob inserts the job as pending, three pending steps in workflow order,
-// and a job_created event, in one transaction.
-func (s *Store) CreateJob(ctx context.Context, job Job) error {
-	return ErrNotImplemented
+func (s *Store) Close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	err := s.db.Close()
+	s.db = nil
+	return err
 }
 
-// Claim leases one step when it is pending, or leased and expired, and every
-// earlier step is succeeded. jobID may be empty. now is the caller's clock,
-// not time.Now() inside SQL. Lost races return (Claim{}, false, nil).
-func (s *Store) Claim(ctx context.Context, jobID, step, workerID string, ttl time.Duration, now time.Time) (Claim, bool, error) {
-	return Claim{}, false, ErrNotImplemented
+func applySchema(ctx context.Context, db *sql.DB) error {
+	for _, part := range strings.Split(schemaSQL, ";") {
+		stmt := strings.TrimSpace(part)
+		if stmt == "" {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply schema: %w", err)
+		}
+	}
+	return nil
 }
 
-// ClaimNext is Claim for the oldest claimable step. jobID empty searches all jobs.
-func (s *Store) ClaimNext(ctx context.Context, workerID string, ttl time.Duration, now time.Time, jobID string) (Claim, bool, error) {
-	return Claim{}, false, ErrNotImplemented
+func setPragmas(ctx context.Context, q pragmaQuerier) error {
+	pragmas := []string{
+		"PRAGMA busy_timeout=5000",
+		"PRAGMA foreign_keys=ON",
+		"PRAGMA journal_mode=WAL",
+		"PRAGMA synchronous=FULL",
+	}
+	for _, pragma := range pragmas {
+		rows, err := q.QueryContext(ctx, pragma)
+		if err != nil {
+			return fmt.Errorf("%s: %w", pragma, err)
+		}
+		rows.Close()
+	}
+	return nil
 }
 
-// Ack commits the step only when status is leased, the fencing token and
-// attempt id match, and lease_expires_at > now. The manifest ack also writes
-// job_completed in the same transaction. A lost CAS returns Won=false and
-// changes nothing.
-func (s *Store) Ack(ctx context.Context, in AckInput, now time.Time) (AckResult, error) {
-	return AckResult{}, ErrNotImplemented
+func verifyPragmas(ctx context.Context, db *sql.DB) error {
+	var busy int
+	if err := db.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busy); err != nil {
+		return fmt.Errorf("read busy_timeout: %w", err)
+	}
+	if busy != 5000 {
+		return fmt.Errorf("busy_timeout = %d", busy)
+	}
+	var fk int
+	if err := db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk); err != nil {
+		return fmt.Errorf("read foreign_keys: %w", err)
+	}
+	if fk != 1 {
+		return fmt.Errorf("foreign_keys = %d", fk)
+	}
+	var mode string
+	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+		return fmt.Errorf("read journal_mode: %w", err)
+	}
+	if mode != "wal" {
+		return fmt.Errorf("journal_mode = %s", mode)
+	}
+	var syncMode int
+	if err := db.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&syncMode); err != nil {
+		return fmt.Errorf("read synchronous: %w", err)
+	}
+	if syncMode != 2 {
+		return fmt.Errorf("synchronous = %d", syncMode)
+	}
+	return nil
 }
 
-// RejectAck appends ack_rejected and does not update steps or jobs.
-func (s *Store) RejectAck(ctx context.Context, in AckInput, now time.Time) error {
-	return ErrNotImplemented
+type tx struct {
+	conn *sql.Conn
+	done bool
 }
 
-// FailStep is the reported-failure transition. It compare-and-sets the fencing
-// token. Below workflow.MaxAttempts the step returns to pending. At the cap
-// the step and the job become failed.
-func (s *Store) FailStep(ctx context.Context, jobID, step, workerID, attemptID string, token int64, reason string, now time.Time) (bool, error) {
-	return false, ErrNotImplemented
+func (s *Store) beginImmediate(ctx context.Context) (*tx, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("store is closed")
+	}
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := setPragmas(ctx, conn); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("begin immediate: %w", err)
+	}
+	return &tx{conn: conn}, nil
 }
 
-// RecordWorkerExit appends worker_exited and does not update steps.
-func (s *Store) RecordWorkerExit(ctx context.Context, in WorkerExit) error {
-	return ErrNotImplemented
+func (t *tx) commit(ctx context.Context) error {
+	if t == nil || t.done {
+		return errors.New("transaction already finished")
+	}
+	_, err := t.conn.ExecContext(ctx, "COMMIT")
+	if err != nil {
+		_, _ = t.conn.ExecContext(context.Background(), "ROLLBACK")
+	}
+	t.done = true
+	cerr := t.conn.Close()
+	if err != nil {
+		return err
+	}
+	return cerr
 }
 
-func (s *Store) GetJob(ctx context.Context, jobID string) (Job, error) {
-	return Job{}, ErrNotImplemented
+func (t *tx) rollback() {
+	if t == nil || t.done {
+		return
+	}
+	_, _ = t.conn.ExecContext(context.Background(), "ROLLBACK")
+	t.done = true
+	t.conn.Close()
 }
 
-func (s *Store) ListSteps(ctx context.Context, jobID string) ([]Step, error) {
-	return nil, ErrNotImplemented
+func insertEvent(ctx context.Context, conn *sql.Conn, ev event.Event) error {
+	payload := string(ev.Payload)
+	if payload == "" {
+		payload = "{}"
+	}
+	_, err := conn.ExecContext(ctx, `
+		INSERT INTO events (
+			job_id, type, step, attempt_id, attempt_number, worker_id, fencing_token,
+			lease_expires_at, artifact_key, result_hash, source, payload_json, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ev.JobID,
+		string(ev.Type),
+		ev.Step,
+		ev.AttemptID,
+		ev.AttemptNumber,
+		ev.WorkerID,
+		ev.FencingToken,
+		ev.LeaseExpiresAt,
+		ev.ArtifactKey,
+		ev.ResultHash,
+		string(ev.Source),
+		payload,
+		ev.CreatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("insert event %s: %w", ev.Type, err)
+	}
+	return nil
 }
 
-func (s *Store) ListAttempts(ctx context.Context, jobID, step string) ([]Attempt, error) {
-	return nil, ErrNotImplemented
+func stamp(t time.Time) string {
+	return workflow.FormatTime(t)
 }
 
-func (s *Store) ListEvents(ctx context.Context, jobID string) ([]event.Event, error) {
-	return nil, ErrNotImplemented
+func orNow(t time.Time) time.Time {
+	if t.IsZero() {
+		return time.Now()
+	}
+	return t
 }
 
-// LatestRunningJob returns the newest job whose status is pending or running.
-func (s *Store) LatestRunningJob(ctx context.Context) (Job, bool, error) {
-	return Job{}, false, ErrNotImplemented
+func bit(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }
 
-// SaveFork writes forks, fork_runs, and fork_events only. It must not insert
-// into events or update steps.
-func (s *Store) SaveFork(ctx context.Context, rec ForkRecord) error {
-	return ErrNotImplemented
+func rowsAffected(res sql.Result) (int64, error) {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }

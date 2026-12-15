@@ -18,6 +18,7 @@ import (
 	"forktrace/internal/event"
 	"forktrace/internal/id"
 	"forktrace/internal/store"
+	"forktrace/internal/supervisor"
 	"forktrace/internal/workflow"
 )
 
@@ -33,6 +34,11 @@ func TestCrashPublishBeforeAckThenRecover(t *testing.T) {
 
 	workerA := startWorker(t, bin, root, workerArgs(db, scratch, jobID, "worker-a", "5s", "--crash-after", workflow.CrashThumbnailPublished)...)
 	waitExit(t, st, jobID, workerA, workflow.CrashExitCode)
+	// This test process is the parent that observed the exit. Recording it does
+	// not acknowledge the step or release the lease.
+	if err := supervisor.RecordObservedExit(context.Background(), st, jobID, "worker-a", scratch, workflow.CrashExitCode, time.Now()); err != nil {
+		failJob(t, st, jobID, []*workerProc{workerA}, "record observed exit: %v", err)
+	}
 
 	thumbPath := filepath.Join(scratch, "jobs", jobID, "artifacts", "thumbnail.png")
 	if _, err := os.Stat(thumbPath); err != nil {
@@ -115,6 +121,9 @@ func TestCrashPublishBeforeAckThenRecover(t *testing.T) {
 	if countEvents(ev, event.JobCompleted, "") == 0 {
 		failJob(t, st, jobID, []*workerProc{workerA, workerB}, "missing job_completed")
 	}
+	t.Logf("thumbnail hash %s", hashAfter)
+	t.Logf("thumbnail attempts %s then %s", thumbAttempts[0].ID, thumbAttempts[1].ID)
+	t.Logf("events:\n%s", mustEncode(ev))
 }
 
 func TestTwoWorkersContendForStep(t *testing.T) {
