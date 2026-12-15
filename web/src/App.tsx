@@ -119,13 +119,13 @@ export default function App() {
 
   async function onCompare() {
     if (!timeline || !selected?.step) return;
-    if (!/^\d+$/.test(seed)) {
+    const seedNum = Number(seed);
+    if (!/^\d+$/.test(seed) || !Number.isSafeInteger(seedNum)) {
       setFork(null);
       setForkNote("");
-      setForkError("Seed must be a non-negative integer.");
+      setForkError("Enter a whole number from 0 to 9007199254740991.");
       return;
     }
-    const seedNum = Number(seed);
     setForkError("");
     setForkNote("");
     if (mode === "fixture") {
