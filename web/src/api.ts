@@ -33,8 +33,8 @@ export function startDemo(): Promise<DemoStart> {
   return postJSON<DemoStart>("/api/demo/start");
 }
 
-export async function restartDemo(): Promise<void> {
-  const res = await fetch("/api/demo/restart", { method: "POST" });
+export async function restartDemo(jobId: string): Promise<void> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/restart`, { method: "POST" });
   if (!res.ok) throw new Error(await errorText(res));
 }
 

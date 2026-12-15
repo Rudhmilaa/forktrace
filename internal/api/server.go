@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"forktrace/internal/id"
@@ -22,18 +23,21 @@ import (
 var ErrNotImplemented = errors.New("api not implemented")
 
 type Config struct {
-	Addr      string
-	Store     *store.Store
-	DBPath    string
-	Scratch   string
-	DemoInput string
-	WebDir    string
-	LeaseTTL  time.Duration
-	Bin       string
+	workerSlots chan struct{}
+	Hosted      bool
+	Addr        string
+	Store       *store.Store
+	DBPath      string
+	Scratch     string
+	DemoInput   string
+	WebDir      string
+	LeaseTTL    time.Duration
+	Bin         string
 }
 
 type Server struct {
-	Config Config
+	running atomic.Bool
+	Config  Config
 }
 
 func New(cfg Config) *Server {
@@ -41,10 +45,14 @@ func New(cfg Config) *Server {
 }
 
 func (s *Server) Handler() http.Handler {
+	if s.Config.Hosted {
+		return s.hostedHandler()
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/demo/start", s.startDemo)
 	mux.HandleFunc("POST /api/demo/restart", s.restartDemo)
+	mux.HandleFunc("POST /api/jobs/{id}/restart", s.restartDemo)
 	mux.HandleFunc("GET /api/jobs/{id}/timeline", s.timeline)
 	mux.HandleFunc("GET /api/jobs/{id}/artifacts/{step}", s.artifact)
 	mux.HandleFunc("POST /api/jobs/{id}/forks", s.fork)
@@ -58,7 +66,8 @@ func (s *Server) ListenAndServe() error {
 	if err := os.MkdirAll(s.Config.Scratch, 0o755); err != nil {
 		return err
 	}
-	return http.ListenAndServe(s.Config.Addr, s.Handler())
+	server := &http.Server{Addr: s.Config.Addr, Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	return server.ListenAndServe()
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -66,17 +75,21 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) startDemo(w http.ResponseWriter, r *http.Request) {
+	s.startJob(w, r, id.New("job"))
+}
+
+func (s *Server) startJob(w http.ResponseWriter, r *http.Request, jobID string) bool {
 	input, err := filepath.Abs(s.Config.DemoInput)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return false
 	}
 	if _, err := os.Stat(input); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return false
 	}
 	now := time.Now()
-	jobID := id.New("job")
+
 	workerID := id.New("worker")
 	err = s.Config.Store.CreateJob(r.Context(), store.Job{
 		ID:         jobID,
@@ -88,17 +101,29 @@ func (s *Server) startDemo(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return false
 	}
 	if err := s.spawn(jobID, workerID, workflow.CrashThumbnailPublished); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return false
 	}
 	writeJSON(w, http.StatusOK, DemoStart{JobID: jobID, WorkerID: workerID, Status: workflow.JobPending})
+	return true
 }
 
 func (s *Server) restartDemo(w http.ResponseWriter, r *http.Request) {
-	job, ok, err := s.Config.Store.LatestRunningJob(r.Context())
+	var job store.Job
+	var ok bool
+	var err error
+	if requested := r.PathValue("id"); requested != "" {
+		job, err = s.Config.Store.GetJob(r.Context(), requested)
+		ok = job.Status == workflow.JobRunning
+		if errors.Is(err, store.ErrNotFound) {
+			err = nil
+		}
+	} else {
+		job, ok, err = s.Config.Store.LatestRunningJob(r.Context())
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -120,6 +145,19 @@ func (s *Server) spawn(jobID, workerID, crashAfter string) error {
 	if ttl <= 0 {
 		ttl = workflow.DemoLeaseTTL
 	}
+	if s.Config.Hosted && !s.running.CompareAndSwap(false, true) {
+		return errors.New("worker already running")
+	}
+	release := func() {}
+	if slots := s.Config.workerSlots; slots != nil {
+		select {
+		case slots <- struct{}{}:
+			release = func() { <-slots }
+		default:
+			s.running.Store(false)
+			return errors.New("all workers are busy, please try again")
+		}
+	}
 	cmd, err := supervisor.Spawn(context.Background(), supervisor.Config{
 		Bin:      s.Config.Bin,
 		DBPath:   s.Config.DBPath,
@@ -127,9 +165,13 @@ func (s *Server) spawn(jobID, workerID, crashAfter string) error {
 		LeaseTTL: ttl,
 	}, jobID, workerID, crashAfter, "")
 	if err != nil {
+		s.running.Store(false)
+		release()
 		return err
 	}
 	go func() {
+		defer s.running.Store(false)
+		defer release()
 		if err := supervisor.ObserveExit(context.Background(), s.Config.Store, cmd, jobID, workerID, s.Config.Scratch); err != nil {
 			fmt.Fprintf(os.Stderr, "worker %s: %v\n", workerID, err)
 		}

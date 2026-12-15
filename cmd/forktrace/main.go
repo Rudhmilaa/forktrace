@@ -35,6 +35,7 @@ func usage() {
 
 func runAPI(args []string) int {
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
+	hosted := fs.Bool("hosted", false, "isolate public jobs in temporary databases")
 	addr := fs.String("addr", "127.0.0.1:8787", "listen address")
 	dbPath := fs.String("db", ".forktrace/forktrace.db", "sqlite path")
 	scratch := fs.String("scratch", ".forktrace", "artifact scratch directory")
@@ -56,6 +57,7 @@ func runAPI(args []string) int {
 		return 1
 	}
 	srv := api.New(api.Config{
+		Hosted:    *hosted,
 		Addr:      *addr,
 		Store:     st,
 		DBPath:    *dbPath,

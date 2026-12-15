@@ -32,3 +32,9 @@ go test ./...
 [Open the interactive demo](https://rudhmilaa.github.io/forktrace/). Each deployment starts a temporary local API, captures the crash and recovery of a real job, verifies thumbnail adoption and exports its timeline and artifacts. The public page replays those two states. It runs the Go retry simulator in WebAssembly for the selected step and seed. No visitor can start a process on the host.
 
 To build the walkthrough locally, run `bash scripts/build-demo.sh` with Go and Python 3, then `cd web && npm ci && npm run build -- --mode pages --base /forktrace/`.
+
+## Hosted worker demo
+
+Run `docker build -t forktrace .`, then `docker run --rm -p 10000:10000 forktrace`. Open http://localhost:10000/ or test the server with `python3 scripts/check_live.py http://localhost:10000`. The container serves the UI, API and actual worker processes. The Render blueprint selects the free instance plan.
+
+Hosted jobs use independent SQLite files and scratch directories. Restart a specific job with POST /api/jobs/{id}/restart. Treat its random ID as a private access link. The demo accepts only the bundled image. Jobs expire after 30 minutes, with cleanup on the next start. Instance replacement clears state. The local CLI retains its normal persistent store and supports the original restart endpoint.

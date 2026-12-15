@@ -47,6 +47,12 @@ export default function App() {
       } catch (err) {
         if (cancelled) return;
         setError(messageOf(err));
+        if (messageOf(err).includes("Job expired")) {
+          setJobId(null);
+          setMode("empty");
+          setTimeline(null);
+          return;
+        }
         timer = window.setTimeout(poll, 400);
       }
     };
@@ -110,7 +116,7 @@ export default function App() {
         setTimeline(await readRun("done"));
         return;
       }
-      await restartDemo();
+      if (jobId) await restartDemo(jobId);
     } catch (err) {
       setError(messageOf(err));
     }
