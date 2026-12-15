@@ -1,3 +1,4 @@
+import { pages, replayBase } from "./replay";
 import type { DemoStart, ForkView, Timeline } from "./types";
 
 async function errorText(res: Response): Promise<string> {
@@ -24,6 +25,7 @@ async function postJSON<T>(url: string, body?: unknown): Promise<T> {
 }
 
 export function artifactURL(jobId: string, step: string): string {
+  if (pages) return replayBase + step + (step === "manifest" ? ".json" : ".png");
   return `/api/jobs/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(step)}`;
 }
 

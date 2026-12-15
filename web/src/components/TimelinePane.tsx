@@ -161,7 +161,7 @@ export default function TimelinePane({
               <p>The worker publishes a thumbnail, then exits before acknowledging it.</p>
               <p>The API stays up.</p>
               <button type="button" className="primary" disabled={startDisabled} onClick={onStart}>
-                Start demo job
+                {import.meta.env.MODE === "pages" ? "Replay crash" : "Start demo job"}
               </button>
             </>
           )}

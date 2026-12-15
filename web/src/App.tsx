@@ -1,3 +1,4 @@
+import { compare, pages, readRun } from "./replay";
 import { useEffect, useState } from "react";
 import { createFork, getTimeline, restartDemo, startDemo } from "./api";
 import ForkCompare from "./components/ForkCompare";
@@ -31,7 +32,7 @@ export default function App() {
   const [forkError, setForkError] = useState("");
 
   useEffect(() => {
-    if (mode !== "live" || !jobId) return;
+    if (pages || mode !== "live" || !jobId) return;
     let cancelled = false;
     let timer: number | undefined;
 
@@ -82,6 +83,14 @@ export default function App() {
     clearFork();
     setStarting(true);
     try {
+      if (pages) {
+        const run = await readRun("crash");
+        setTimeline(run);
+        setMode("live");
+        setJobId(run.job.id);
+        setSelectedSeq(run.events.find(e => e.step === "thumbnail" && e.type === "step_leased")?.seq ?? null);
+        return;
+      }
       const started = await startDemo();
       setSelectedSeq(null);
       setTimeline(null);
@@ -97,6 +106,10 @@ export default function App() {
   async function onRestart() {
     setError("");
     try {
+      if (pages) {
+        setTimeline(await readRun("done"));
+        return;
+      }
       await restartDemo();
     } catch (err) {
       setError(messageOf(err));
@@ -139,9 +152,12 @@ export default function App() {
     }
     const id = timeline.job.id;
     try {
-      setFork(await createFork(id, selected.seq, seedNum));
+      if (pages) setForkNote("Running the Go simulator…");
+      setFork(pages ? await compare(timeline, selected.seq, seedNum) : await createFork(id, selected.seq, seedNum));
+      setForkNote("");
     } catch (err) {
       setFork(null);
+      setForkNote("");
       setForkError(messageOf(err));
     }
   }
@@ -160,22 +176,23 @@ export default function App() {
         <div className="actions">
           <div className="live-actions">
             <button type="button" className="primary" disabled={startDisabled} onClick={() => void onStart()}>
-              Start demo job
+              {pages ? "Replay crash" : "Start demo job"}
             </button>
             <button type="button" className="restart" disabled={!canRestart} onClick={() => void onRestart()}>
-              Restart worker
+              {pages ? "Replay worker restart" : "Restart worker"}
             </button>
           </div>
-          <div className="fixture-actions">
+          {!pages && <div className="fixture-actions">
             <button type="button" className="text-btn" onClick={() => showFixture(sampleCrash)}>
               Preview sample crash
             </button>
             <button type="button" className="text-btn" onClick={() => showFixture(sampleRecovery)}>
               Preview recovered history
             </button>
-          </div>
+          </div>}
         </div>
       </header>
+      {pages && <p className="banner">Recorded worker run · Replay the crash, restart the worker in the recording, then try seeds 42 and 7. Retry policies run live in your browser.</p>}
       {mode === "fixture" && <p className="banner">Sample fixture. Not a live worker.</p>}
       {error && <p className="error-banner">{error}</p>}
       <div className="workspace">

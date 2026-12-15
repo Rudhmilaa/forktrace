@@ -26,3 +26,9 @@ The state machine and the limits of the guarantee are in [docs/guarantees.md](do
 ```bash
 go test ./...
 ```
+
+## Browser walkthrough
+
+[Open the interactive demo](https://rudhmilaa.github.io/forktrace/). Each deployment starts a temporary local API, captures the crash and recovery of a real job, verifies thumbnail adoption and exports its timeline and artifacts. The public page replays those two states. It runs the Go retry simulator in WebAssembly for the selected step and seed. No visitor can start a process on the host.
+
+To build the walkthrough locally, run `bash scripts/build-demo.sh` with Go and Python 3, then `cd web && npm ci && npm run build -- --mode pages --base /forktrace/`.
